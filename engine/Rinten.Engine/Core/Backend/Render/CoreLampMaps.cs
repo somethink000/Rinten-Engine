@@ -516,7 +516,11 @@ internal sealed class CoreLampMaps : IDisposable
 		{
 			lamp = new Lamp { Light = light, Faces = wanted, Spot = spot, Class = -1 };
 
-			while ( !Place( lamp, sizeClass, coarser: true ) && Demote() ) { }
+			//A spot's one square goes in ahead of the six another lamp has at that size - see Yield
+			var placed = Place( lamp, sizeClass, coarser: false ) ||
+				( spot && Yield( sizeClass ) && Place( lamp, sizeClass, coarser: false ) );
+
+			while ( !placed && !Place( lamp, sizeClass, coarser: true ) && Demote() ) { }
 
 			if ( lamp.Class != sizeClass ) crowding = true;
 
@@ -544,7 +548,8 @@ internal sealed class CoreLampMaps : IDisposable
 			var first = lamp.First;
 
 			//Only the wanted size: asking again for a finer one each frame would rebake each frame
-			if ( Place( lamp, sizeClass, coarser: sizeClass > was ) )
+			if ( Place( lamp, sizeClass, coarser: sizeClass > was ) ||
+				( spot && sizeClass < was && Yield( sizeClass ) && Place( lamp, sizeClass, coarser: false ) ) )
 			{
 				if ( lamp.Whole() ) { lamp.OldFirst = first; lamp.OldClass = was; }
 				else Free( was, first, lamp.Faces );
@@ -587,14 +592,21 @@ internal sealed class CoreLampMaps : IDisposable
 		return 0;
 	}
 
+	//Room made for a spot by a point lamp of the size it wants going a size coarser: six faces at the finest are six of
+	//the layers there are, and a spot beside them was left the crumbs for its one, though its texels go much further out
+	private bool Yield( int sizeClass ) => sizeClass < Sizes - 1 && Demote( sizeClass, sizeClass + 1, leastFaces: 6 );
+
 	//Room made by the lamp with the finest squares going a size coarser, to be baked again there; false where all are coarsest
-	private bool Demote()
+	private bool Demote() => Demote( 0, Sizes - 1, leastFaces: 1 );
+
+	//The same among the lamps of the classes from finest up to, not with, coarsest and of so many faces at least
+	private bool Demote( int finest, int coarsest, int leastFaces )
 	{
-		for ( var sizeClass = 0; sizeClass < Sizes - 1; sizeClass++ )
+		for ( var sizeClass = finest; sizeClass < coarsest; sizeClass++ )
 		{
 			foreach ( var lamp in lamps.Values )
 			{
-				if ( lamp.Class != sizeClass ) continue;
+				if ( lamp.Class != sizeClass || lamp.Faces < leastFaces ) continue;
 
 				Release( lamp );
 

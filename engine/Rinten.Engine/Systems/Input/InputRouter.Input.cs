@@ -352,6 +352,8 @@ internal static partial class InputRouter
 		return m;
 	}
 
+	internal static bool ShiftIsDown => ( GetCurrentModifiers() & KeyboardModifiers.Shift ) != 0;
+
 	//Get the current modifier key state by checking the actual button state directly.
 	static KeyboardModifiers GetCurrentModifiers()
 	{

@@ -38,6 +38,7 @@
 		var play = AddSheet( playHost );
 		play.AddProperty( () => EditorPreferences.ClearConsoleOnPlay );
 		play.AddProperty( () => EditorPreferences.FullScreenOnPlay );
+		play.AddProperty( () => EditorPreferences.EscapeGoesToGame );
 		play.AddProperty( () => EditorPreferences.FastHotload );
 
 		SyncCustomEditor();

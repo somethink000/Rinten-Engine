@@ -33,6 +33,9 @@ internal static partial class InputRouter
 	//Whether a game inside an editor has been given the input.
 	internal static bool GameHasInput => GameWindow != IntPtr.Zero;
 
+	//Whether a game inside an editor gets escape before the editor does - EditorPreferences.EscapeGoesToGame, as of the input being taken.
+	internal static bool EscapeGoesToGame { get; set; }
+
 	//Whether the game holds the mouse itself - hiding the cursor to fly something - rather than sharing it with the editor.
 	internal static bool GameHasMouse { get; private set; }
 

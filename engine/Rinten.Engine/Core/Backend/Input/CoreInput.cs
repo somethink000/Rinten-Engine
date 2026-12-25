@@ -426,7 +426,10 @@ internal static unsafe partial class CoreInput
 
 		//Escape gives the mouse back to the editor a game is being played inside of, and never reaches the game. Handed on instead,
 		//a game that swallows it for its own menu - which most do - would be a game with no way out of it but killing the editor.
-		if ( down && !repeat && scanButton == ButtonCode.KEY_ESCAPE && Engine.InputRouter.GameHasInput )
+		//Where the editor's settings hand it on all the same, shift and escape is that way out, and escape by itself gives the mouse
+		//back only if the game had no use for it - see ToolsDll.Tick.
+		if ( down && !repeat && scanButton == ButtonCode.KEY_ESCAPE && Engine.InputRouter.GameHasInput
+			&& ( Engine.InputRouter.ShiftIsDown || !Engine.InputRouter.EscapeGoesToGame ) )
 		{
 			Engine.InputRouter.ReleaseGameInput();
 			return;

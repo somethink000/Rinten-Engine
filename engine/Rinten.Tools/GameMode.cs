@@ -71,6 +71,7 @@ public static class GameMode
 		if ( window == System.IntPtr.Zero ) window = CoreInput.KeyboardWindow();
 		if ( window == System.IntPtr.Zero ) return;
 
+		InputRouter.EscapeGoesToGame = EditorPreferences.EscapeGoesToGame;
 		InputRouter.GameInputReleased = OnInputReleased;
 		InputRouter.TakeGameInput( window );
 
@@ -80,7 +81,9 @@ public static class GameMode
 		if ( !saidHow )
 		{
 			saidHow = true;
-			Log.Info( "playing - escape gives the mouse back to the editor" );
+			Log.Info( InputRouter.EscapeGoesToGame
+				? "playing - shift+escape gives the mouse back to the editor, and so does escape where the game has no use for it"
+				: "playing - escape gives the mouse back to the editor" );
 		}
 	}
 

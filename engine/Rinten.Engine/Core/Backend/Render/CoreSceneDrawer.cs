@@ -2632,6 +2632,8 @@ internal sealed partial class CoreSceneDrawer
 		sunPages.Plan( frame, sunCasts && !overlayOnly, towards, sunLight?.ShadowDetail ?? 256.0f, position, reach,
 			Rinten.Rendering.DrawSettings.MeshLodPixels );
 
+		if ( !overlayOnly ) camera.ShadowsSettled = sunPages.Settled;
+
 		lampMaps.Plan( frame, CoreSceneRenderer.LightBlock, CoreSceneRenderer.FrameLights, CoreSceneRenderer.LightsInFrame,
 			!overlayOnly, Rinten.Rendering.DrawSettings.MeshLodPixels, CoreMeshShaders.MaxViews - 1 - sunPages.ViewCount,
 			//The frustum is one eye's, so a headset passes none, or faces only the other eye sees go undrawn

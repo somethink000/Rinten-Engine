@@ -263,6 +263,10 @@ internal sealed class CoreSunPages : IDisposable
 	internal static long Restarts;
 	internal static string RestartWhy = "";
 
+	//Whether every level can be read, from these pages or from the kept bake: until then a shadow is drawn from whichever levels
+	//are there, the coarsest first, and is seen to run into place
+	internal bool Settled => !casts || ( rebaking ? shown.Valid : levels > 0 && ( validMask | edgeMask ) == ( 1u << levels ) - 1u );
+
 	//How many views this frame adds to the cull, after the camera.
 	internal int ViewCount => plannedCount;
 

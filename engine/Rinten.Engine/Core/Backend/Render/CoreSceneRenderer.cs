@@ -596,7 +596,9 @@ internal static unsafe class CoreSceneRenderer
 			//than its channel of the bake's shade - see LightCode. Under a half, so every kind test still reads the kind
 			var baked = lights[i] is { } inBake && BakedOn && CoreBakedLighting.InBake( inBake );
 			var shade = baked ? CoreBakedLighting.ShadeOf( lights[i] ) : 0;
-			LightBlock[at + 7] = source.Kind + ( ( ( baked ? 1 : 0 ) + ( source.Withholds * 2 ) + ( shade * 8 ) ) / 128.0f );
+			//And between two 128ths, how much of it lights the fog - see LightInFog in frame.slang
+			var air = lights[i] is { } inAir ? inAir.InFog : 1.0f;
+			LightBlock[at + 7] = source.Kind + ( ( ( baked ? 1 : 0 ) + ( source.Withholds * 2 ) + ( shade * 8 ) + ( air * 0.01f ) ) / 128.0f );
 
 			LightBlock[at + 8] = source.Forward.x;
 			LightBlock[at + 9] = source.Forward.y;

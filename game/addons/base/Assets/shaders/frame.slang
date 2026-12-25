@@ -418,6 +418,13 @@ uint LightCode( Light light )
 	return uint( round( frac( light.colour.w ) * 128.0 ) );
 }
 
+//How much of the light the fog takes, from what is left between two 128ths - see Light.InFog
+float LightInFog( Light light )
+{
+	float code = frac( light.colour.w ) * 128.0;
+	return max( code - round( code ), 0.0 ) * 100.0;
+}
+
 //One more than the light's channel of the sheet's shade, nought where it has none - see BakedShadeAt
 uint LightShade( Light light )
 {
@@ -2010,7 +2017,24 @@ float FogPhase( float cosine )
 	return ( 1.0 - g * g ) / ( 4.0 * 3.14159265 * pow( 1.0 + g * g - 2.0 * g * cosine, 1.5 ) );
 }
 
-//Lamp light in fog via the light grid, with falloff and cone but no shadow
+//A lamp's shadow at a point in the air: one compare of the still world and one of what moves, no soft edge - the
+//froxels blur it. One where the lamp has no map
+float LampAirShadow( float3 world, Light light, float distance )
+{
+#ifdef PORTABLE
+	return 1.0;
+#else
+	float3 step = ( light.position.xyz - world ) / max( distance, 0.0001 );
+
+	LampTap t;
+	if ( !LampTapOf( world, step, step, light, distance, t ) ) return 1.0;
+
+	float lit = ShadowTap( uint( g_frame[0].sunMaps.w ), t.at, t.compare );
+	return lit > 0.0 ? lit * LampMovers( t, light ) : lit;
+#endif
+}
+
+//Lamp light in fog via the light grid, with falloff, cone and shadow
 float3 FogLampLight( float3 here, float3 view )
 {
 	LightWalk walk = LightsHere( here );
@@ -2024,6 +2048,9 @@ float3 FogLampLight( float3 here, float3 view )
 
 		//The sun is taken by VolumeFog itself, with its shadow.
 		if ( light.colour.w < 0.5 ) continue;
+
+		float air = LightInFog( light );
+		if ( air < 0.005 ) continue;
 
 		LightLamp( which, light );
 
@@ -2048,7 +2075,9 @@ float3 FogLampLight( float3 here, float3 view )
 
 		if ( attenuation <= 0.0 ) continue;
 
-		arriving += light.colour.rgb * attenuation * FogPhase( dot( view, l ) );
+		attenuation *= LampAirShadow( here, light, distance );
+
+		arriving += light.colour.rgb * ( attenuation * air * FogPhase( dot( view, l ) ) );
 	}
 
 	return arriving;

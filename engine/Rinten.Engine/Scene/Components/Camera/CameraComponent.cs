@@ -85,6 +85,10 @@ public sealed partial class CameraComponent : Component, Component.ExecuteInEdit
 	[Hide, JsonIgnore]
 	public bool OverlayOnly { get; set; }
 
+	/// <summary>Whether the sun's shadows were whole in the last picture drawn from this camera. They take some frames to be made for a view that is new, and are seen to run into place meanwhile: a picture held back until this is true never shows it.</summary>
+	[Hide, JsonIgnore]
+	public bool ShadowsSettled { get; internal set; }
+
 	/// <summary>The HMD eye that this camera is targeting. Use <see cref="StereoTargetEye.None"/> for the user's monitor (i.e. the companion window).</summary>
 	[Property]
 	public StereoTargetEye TargetEye { get; set; } = StereoTargetEye.None;

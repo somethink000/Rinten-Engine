@@ -1084,6 +1084,10 @@ float ShadowSharp( uint map, float3 at, float compare, float2 slope )
 //over a blocker half way throws ten or twenty; ShadowEdge looks this far out, ShadowFilter spreads its taps as far
 static const float ShadowSoftestTexels = 16.0;
 
+//How much of the widest spread ShadowEdge's far ring looks out to. The filter goes no further: a tap past what the
+//ring sees is thrown away where the ring says all lit, and the soft edge ended on a stair of texels
+static const float ShadowEdgeReach = 0.75;
+
 //The near edge ShadowEdge checks first, and past which ShadowFilter turns from its grid to its spiral
 static const float ShadowNearTexels = 2.0;
 
@@ -1112,7 +1116,7 @@ bool ShadowEdge( uint map, float3 at, float compare, float texel, float2 slope, 
 	{
 		if ( ring >= rings ) break;
 
-		float reach = ring == 0u ? ShadowNearTexels : min( widest, ShadowSoftestTexels ) * 0.75;
+		float reach = ring == 0u ? ShadowNearTexels : min( widest, ShadowSoftestTexels ) * ShadowEdgeReach;
 
 		[unroll]
 		for ( uint k = 0u; k < 4u; ++k )
@@ -1134,8 +1138,9 @@ bool ShadowEdge( uint map, float3 at, float compare, float texel, float2 slope, 
 }
 
 //PCSS blocker search: average occluder depth over nine gathers, a 3x3 spread half the softest edge wide, so a blocker
-//that throws a wide penumbra is found; negative when nothing blocks
-float ShadowBlocker( uint depthMap, float3 at, float compare, float texel, float2 slope )
+//that throws a wide penumbra is found; negative when nothing blocks. `apart` texels between gathers, less where the
+//map's room round `at` is short - see LampRoom
+float ShadowBlocker( uint depthMap, float3 at, float compare, float texel, float2 slope, float apart )
 {
 #ifdef PORTABLE
 	return -1.0;
@@ -1143,7 +1148,6 @@ float ShadowBlocker( uint depthMap, float3 at, float compare, float texel, float
 	float margin = 0.5 * ( abs( slope.x ) + abs( slope.y ) );
 	float sum = 0.0;
 	float found = 0.0;
-	float apart = ShadowSoftestTexels * 0.25;
 
 	[unroll]
 	for ( uint i = 0u; i < 9u; i++ )
@@ -1158,6 +1162,15 @@ float ShadowBlocker( uint depthMap, float3 at, float compare, float texel, float
 
 	return found > 0.5 ? sum / found : -1.0;
 #endif
+}
+
+//The blocker near by, or failing that as far out as ShadowEdge found the edge (`reach` texels): on the lit side of a wide
+//edge there is none near, and the edge went hard there
+float ShadowBlockerOut( uint depthMap, float3 at, float compare, float texel, float2 slope, float apart, float reach )
+{
+	float blocker = ShadowBlocker( depthMap, at, compare, texel, slope, apart );
+	if ( blocker < 0.0 && reach > apart ) blocker = ShadowBlocker( depthMap, at, compare, texel, slope, reach );
+	return blocker;
 }
 
 //PCSS filter `soft` texels each side: 4x4 compared taps on a grid up to ShadowNearTexels, past it 24 on a golden-angle
@@ -1237,6 +1250,10 @@ float ShadowTap( uint map, float3 at, float compare )
 //The sun's angular radius as a tangent: an edge spreads this much per metre between receiver and caster
 static const float SunSourceTan = 0.004651;
 
+//The least a sun's edge spreads each side, in the read map's texels: right behind its caster the sun's own spread is under
+//half a texel, and one bilinear compare drew the edge as a stair of the map's texels
+static const float SunLeastTexels = 1.75;
+
 //The sun's edge as wide as the sun makes it: sharp where a receiver stands on its caster, five millimetres wider
 //each side for every metre it stands behind it - see SunSourceTan, ShadowEdge, ShadowBlocker and ShadowFilter.
 float SunSoft( uint map, uint depthMap, float3 tap, float compare, float texel, float2 slope, float texelWorld, float zScale )
@@ -1260,9 +1277,10 @@ float SunSoft( uint map, uint depthMap, float3 tap, float compare, float texel, 
 	//A fixed edge a texel each side, without the blocker search
 	if ( quality < 1.5 ) return ShadowFilter( map, tap, compare, texel, slope, 1.0 );
 
-	float blocker = ShadowBlocker( depthMap, tap, compare, texel, slope );
+	float reach = ShadowSoftestTexels * ShadowEdgeReach;
+	float blocker = ShadowBlockerOut( depthMap, tap, compare, texel, slope, ShadowSoftestTexels * 0.25, reach );
 	float behind = blocker < 0.0 ? 0.0 : ( compare - blocker ) / max( zScale, 1e-8 );
-	float soft = clamp( behind * SunSourceTan / texelWorld, 0.0, ShadowSoftestTexels );
+	float soft = clamp( behind * SunSourceTan / texelWorld, SunLeastTexels, reach );
 
 	return ShadowFilter( map, tap, compare, texel, slope, soft );
 }
@@ -1537,6 +1555,9 @@ static const float LampLiftTexels = 1.5;
 static const float LampBiasTexels = 1.0;
 static const float LampNear = 0.05;
 
+//The least a lamp's edge spreads each side: a texel is a centimetre a room away, and a sharp edge showed them as stairs
+static const float LampLeastTexels = 1.5;
+
 //A lamp face's across and up for `forward`, as CoreSunPages.LightAxes builds them: world up, or world forward
 //near it; the face was projected with these, so they must agree
 void LampAxes( float3 forward, out float3 right, out float3 up )
@@ -1546,11 +1567,23 @@ void LampAxes( float3 forward, out float3 right, out float3 up )
 	up = normalize( cross( forward, right ) );
 }
 
-//Lamp shadow from one map, softened by the lamp's source width (light.cone.y), PCSS-style
+//How far a filter may reach from `at`, in texels, and stay on its own square of the map: past the square's edge lies
+//another face's depth, or another lamp's, and a filter reaching there drew dashed shadow along every seam of a lamp's
+//cube - the guard border is LampGuardTexels and the softest edge reaches four times that. A texel short of the edge,
+//as a filtered read takes the texel past where it lands.
+float LampRoom( float3 at, float4 square, float texel )
+{
+	float2 room = min( at.xy - square.xy, square.zw - at.xy ) / texel;
+	return max( min( room.x, room.y ) - 1.0, 0.5 );
+}
+
+//Lamp shadow from one map, softened by the lamp's source width (light.cone.y), PCSS-style; `square` the map's square
+//it reads, as LampProject placed it, which no tap leaves - see LampRoom
 float LampLit( uint map, uint depthMap, float3 at, float compare, float texel, float2 slope, Light light,
-	float along, float far, float b, float texelWorld )
+	float along, float far, float b, float texelWorld, float4 square )
 {
 	float quality = g_frame[0].shadow.x;
+	float room = LampRoom( at, square, texel );
 
 #ifdef PORTABLE
 	//As the sun's: four filtered compares, or one - see SunSoft
@@ -1561,17 +1594,21 @@ float LampLit( uint map, uint depthMap, float3 at, float compare, float texel, f
 
 	if ( depthMap == 0u || quality < 0.5 ) return ShadowSharp( map, at, compare, slope );
 
-	float lit;
-	if ( !ShadowEdge( map, at, compare, texel, slope, quality < 1.5 ? 1.0 : ShadowSoftestTexels, lit ) ) return lit;
+	//ShadowEdge's outer ring reaches three quarters of its widest
+	float widest = min( quality < 1.5 ? 1.0 : ShadowSoftestTexels, room / ShadowEdgeReach );
 
-	if ( quality < 1.5 ) return ShadowFilter( map, at, compare, texel, slope, 1.0 );
+	float lit;
+	if ( !ShadowEdge( map, at, compare, texel, slope, widest, lit ) ) return lit;
+
+	if ( quality < 1.5 ) return ShadowFilter( map, at, compare, texel, slope, min( 1.0, room ) );
 
 	//What shades it, back out of the depth the face holds into metres down it.
-	float blocker = ShadowBlocker( depthMap, at, compare, texel, slope );
+	float reach = widest * ShadowEdgeReach;
+	float blocker = ShadowBlockerOut( depthMap, at, compare, texel, slope, min( ShadowSoftestTexels * 0.25, room - 1.0 ), min( reach, room - 1.0 ) );
 	float blockerAlong = blocker < 0.0 ? along : b / max( ( far / ( far - LampNear ) ) - blocker, 1e-6 );
 	float soft = max( light.cone.y, 0.0 ) * ( along - blockerAlong ) / max( blockerAlong, LampNear ) / texelWorld;
 
-	return ShadowFilter( map, at, compare, texel, slope, clamp( soft, 0.0, ShadowSoftestTexels ) );
+	return ShadowFilter( map, at, compare, texel, slope, clamp( max( soft, LampLeastTexels ), 0.0, reach ) );
 }
 
 //Where a point falls in a lamp's maps: the face, the tap, its depth to compare and how the receiver slopes
@@ -1585,6 +1622,8 @@ struct LampTap
 	float far;
 	float b;
 	float texelWorld;
+	//The square read, in the map's layer: from x y to z w - see LampRoom
+	float4 square;
 
 	//The stepped point from the lamp, and what the movers' frustum projects again - see LampMovers
 	float3 d;
@@ -1617,6 +1656,7 @@ bool LampProject( float3 forward, float halfTan, uint square, uint sizeClass, Li
 	uint inLayer = square % ( perRow * perRow );
 	float2 corner = float2( float( inLayer % perRow ), float( inLayer / perRow ) );
 	t.at = float3( ( corner + uv ) / float( perRow ), float( square / ( perRow * perRow ) ) );
+	t.square = float4( corner, corner + 1.0 ) / float( perRow );
 
 	//Depth from LampNear to the lamp's reach as projected, and the bias, LampBiasTexels in metres, through
 	//that projection's derivative, as a depth step differs at every range
@@ -1680,7 +1720,7 @@ bool LampTapOf( float3 world, float3 normal, float3 step, Light light, float dis
 float LampStill( LampTap t, Light light )
 {
 	return LampLit( uint( g_frame[0].sunMaps.w ), uint( g_frame[0].sunMaps.z ), t.at, t.compare, 1.0 / LampLayerTexels, t.slope,
-		light, t.along, t.far, t.b, t.texelWorld );
+		light, t.along, t.far, t.b, t.texelWorld, t.square );
 }
 
 //What the movers let through: one where the tap's face has no movers map this frame - see CoreLampMaps
@@ -1701,7 +1741,7 @@ float LampMovers( LampTap t, Light light )
 	else if ( ( uint( drawn ) & ( 1u << t.face ) ) == 0u ) return 1.0;
 
 	return LampLit( moversMap, uint( g_frame[0].sunDepth.w ), m.at, m.compare, 1.0 / LampLayerTexels, m.slope,
-		light, m.along, m.far, m.b, m.texelWorld );
+		light, m.along, m.far, m.b, m.texelWorld, m.square );
 }
 
 //Lamp visibility (1 lit) from its cube faces; face chosen for the stepped lookup point

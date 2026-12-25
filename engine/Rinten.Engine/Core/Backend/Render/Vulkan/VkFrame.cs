@@ -857,13 +857,17 @@ internal static unsafe partial class VkFrame
 			scissor.Extent = Pics.ScreenExtent;
 		}
 
-		viewport.MaxDepth = Current.DepthCeiling;
+		//A camera's depth is reversed - one is nearest - so a layer drawn over the world goes into the NEAR end of the
+		//range, from one less the ceiling up to one: in front of everything the world wrote, in order among its own parts.
+		var ceiling = Current.DepthCeiling;
+		viewport.MinDepth = ceiling < 1.0f ? 1.0f - ceiling : 0.0f;
+		viewport.MaxDepth = 1.0f;
 
 		//The scissor always matches the viewport here, so comparing one is comparing both.
 		if ( frame.ViewportSet &&
 			viewport.X == frame.LastViewport.X && viewport.Y == frame.LastViewport.Y &&
 			viewport.Width == frame.LastViewport.Width && viewport.Height == frame.LastViewport.Height &&
-			viewport.MaxDepth == frame.LastViewport.MaxDepth )
+			viewport.MinDepth == frame.LastViewport.MinDepth && viewport.MaxDepth == frame.LastViewport.MaxDepth )
 		{
 			frame.StatSkippedBinds++;
 			return;

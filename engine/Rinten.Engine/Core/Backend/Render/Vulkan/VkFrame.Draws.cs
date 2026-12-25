@@ -1664,7 +1664,7 @@ internal static unsafe partial class VkFrame
 		}
 	}
 
-	//Squeezes following draws' depth into [0, ceiling], or restores the full range with 1
+	//Squeezes following draws' depth into the nearest ceiling's worth of the (reversed) range, [1 - ceiling, 1], or restores the full range with 1
 	internal static void SetDepthCeiling( float ceiling )
 	{
 		lock ( VkDevice.renderLock )

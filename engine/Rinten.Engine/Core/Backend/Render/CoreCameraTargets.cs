@@ -63,6 +63,8 @@ internal static class CoreCameraTargets
 			if ( picture != 0 ) laid.Add( (picture, area) );
 		}
 
+		onScreen.Clear();
+
 		Forget();
 	}
 
@@ -97,7 +99,7 @@ internal static class CoreCameraTargets
 	}
 
 	//Lets go of the views of cameras that are gone, switched off, or now the screen's own.
-	private static void Forget()
+	internal static void Forget()
 	{
 		gone.Clear();
 
@@ -112,6 +114,9 @@ internal static class CoreCameraTargets
 		}
 
 		ForgetAsked( EngineLoop.LoopFrames );
+
+		//Named here, a camera would keep its scene until the next look
+		gone.Clear();
 
 		//Removing while walking a dictionary is allowed, so no copy of the keys every frame
 		foreach ( var scene in drawnAt.Keys )
@@ -162,6 +167,7 @@ internal static class CoreCameraTargets
 		}
 
 		foreach ( var one in stale ) asked.Remove( one );
+		stale.Clear();
 	}
 
 	//Every view, on device teardown.

@@ -106,6 +106,11 @@ public sealed partial class PhysicsWorld : IHandle
 		Assert.True( IsTransient );
 		if ( !BackendValid ) return;
 
+		//Its bodies one by one first: destroyed with the world they stayed in the registry by handle, which kept the scene, and
+		//a handle the next world used again named the old one's body
+		foreach ( var body in bodies.ToArray() ) backend.RemoveBody( body );
+		bodies.Clear();
+
 		backend.Destroy( this );
 
 		backend = null;

@@ -192,7 +192,8 @@ public sealed partial class CameraComponent : Component, Component.ExecuteInEdit
 
 	protected override void OnDestroy()
 	{
-		Scene.Cameras.Remove( this );
+		//A scene thrown away whole is gone before its components are
+		Scene?.Cameras.Remove( this );
 		sceneCamera?.Dispose();
 		sceneCamera = null;
 	}

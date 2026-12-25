@@ -570,7 +570,10 @@ internal static unsafe partial class VkSwapchain
 			PipelineStageFlags2.ColorAttachmentOutputBit, AccessFlags2.ColorAttachmentWriteBit );
 	}
 
-	//Blits the view's picture into every level of an engine texture, converting format as needed
+	//Blits the view's picture into the top level of an engine texture, converting format as needed, and each level below
+	//from the one above it. Not every level straight from the picture: a linear blit reads two texels across whatever
+	//the ratio, so a picture four thousand wide blitted into a level of five hundred kept two texels in eight, and lines
+	//and print came out dashed.
 	private static void CopyOutTexture( VkFrame.Frame frame, View view )
 	{
 		if ( !VkTextures.ImageOf( view.CopyTexture, out var image, out var width, out var height, out var levels ) ) return;
@@ -583,25 +586,50 @@ internal static unsafe partial class VkSwapchain
 			PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit,
 			levelCount: levels );
 
-		for ( var level = 0u; level < levels; ++level )
+		var top = new ImageBlit
 		{
+			SrcSubresource = new ImageSubresourceLayers( ImageAspectFlags.ColorBit, 0, 0, 1 ),
+			DstSubresource = new ImageSubresourceLayers( ImageAspectFlags.ColorBit, 0, 0, 1 ),
+		};
+
+		top.SrcOffsets[1] = new Offset3D( (int)view.OutputExtent.Width, (int)view.OutputExtent.Height, 1 );
+		top.DstOffsets[1] = new Offset3D( (int)Math.Max( width, 1u ), (int)Math.Max( height, 1u ), 1 );
+
+		VkDevice.vk.CmdBlitImage( frame.Commands, view.OutputImage, ImageLayout.TransferSrcOptimal,
+			image, ImageLayout.TransferDstOptimal, 1, &top, Filter.Linear );
+
+		for ( var level = 1u; level < levels; ++level )
+		{
+			//What the level above was written with is what this one is blitted out of.
+			VkFrame.Transition( frame.Commands, image, ImageLayout.TransferDstOptimal, ImageLayout.TransferSrcOptimal,
+				PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit,
+				PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferReadBit,
+				baseLevel: level - 1 );
+
 			var blit = new ImageBlit
 			{
-				SrcSubresource = new ImageSubresourceLayers( ImageAspectFlags.ColorBit, 0, 0, 1 ),
+				SrcSubresource = new ImageSubresourceLayers( ImageAspectFlags.ColorBit, level - 1, 0, 1 ),
 				DstSubresource = new ImageSubresourceLayers( ImageAspectFlags.ColorBit, level, 0, 1 ),
 			};
 
-			blit.SrcOffsets[1] = new Offset3D( (int)view.OutputExtent.Width, (int)view.OutputExtent.Height, 1 );
+			blit.SrcOffsets[1] = new Offset3D( (int)Math.Max( width >> (int)( level - 1 ), 1u ), (int)Math.Max( height >> (int)( level - 1 ), 1u ), 1 );
 			blit.DstOffsets[1] = new Offset3D( (int)Math.Max( width >> (int)level, 1u ), (int)Math.Max( height >> (int)level, 1u ), 1 );
 
-			VkDevice.vk.CmdBlitImage( frame.Commands, view.OutputImage, ImageLayout.TransferSrcOptimal,
+			VkDevice.vk.CmdBlitImage( frame.Commands, image, ImageLayout.TransferSrcOptimal,
 				image, ImageLayout.TransferDstOptimal, 1, &blit, Filter.Linear );
 		}
 
+		//The last level is still where it was written, every one above it where it was read from.
 		VkFrame.Transition( frame.Commands, image, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
 			PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferWriteBit,
 			PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit,
-			levelCount: levels );
+			baseLevel: levels - 1 );
+
+		if ( levels > 1 )
+			VkFrame.Transition( frame.Commands, image, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
+				PipelineStageFlags2.AllTransferBit, AccessFlags2.TransferReadBit,
+				PipelineStageFlags2.AllCommandsBit, AccessFlags2.ShaderSampledReadBit,
+				levelCount: levels - 1 );
 	}
 
 	//Says which texture this view's next frame is copied into as it closes - see View.CopyTexture.

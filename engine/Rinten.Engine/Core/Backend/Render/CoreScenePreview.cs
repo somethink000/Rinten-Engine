@@ -112,6 +112,9 @@ internal sealed class CoreScenePreview : IDisposable
 		var width = target.Width;
 		var height = target.Height;
 
+		//Render textures seen in the picture hold this frame, as they do on the screen
+		CoreCameraTargets.Draw( scene );
+
 		if ( !Resize( width, height ) ) return false;
 
 		if ( !CoreRenderDevice.BeginViewFrame( view, camera.BackgroundColor ) ) return false;
@@ -316,6 +319,14 @@ internal sealed class CoreScenePreview : IDisposable
 		}
 
 		return ended;
+	}
+
+	/// <summary>Draws the scene's cameras that render into textures, or are laid over the screen. A view of their own each, so this has to come before the window's frame opens: with <see cref="DrawInto"/>, which is called inside it, it is too late.</summary>
+	public static void DrawTargets( Scene scene )
+	{
+		if ( !scene.IsValid() || !Available || !CoreSceneDrawer.EnsureResources() ) return;
+
+		CoreCameraTargets.Draw( scene );
 	}
 
 	/// <summary>Draws the scene into a window's own frame, at the size the window said the world is - see CoreUiWindow.WorldPanel. No picture of this viewport's own is involved: the frame is the window's, and so is the picture that ends up on the screen.</summary>

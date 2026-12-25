@@ -107,11 +107,12 @@ internal static class Image
 		return texture;
 	}
 
-	public static Texture Load( BaseFileSystem filesystem, string filename, bool warnOnMissing = true )
+	// fresh: Read the file again though the picture is held already: it has changed on the disk.
+	public static Texture Load( BaseFileSystem filesystem, string filename, bool warnOnMissing = true, bool fresh = false )
 	{
 		filename = filename.Normalize();
 
-		if ( Game.Resources.Get<Texture>( filename ) is { } cached )
+		if ( !fresh && Game.Resources.Get<Texture>( filename ) is { } cached )
 			return cached;
 
 		//A build that carries this picture as what it compiles to rather than as itself - see CorePictures.

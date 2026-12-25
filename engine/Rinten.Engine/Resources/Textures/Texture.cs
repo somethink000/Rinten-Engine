@@ -174,7 +174,10 @@ public partial class Texture : Resource, IDisposable, ITexture
 	internal void TryReload( BaseFileSystem filesystem, string filename )
 	{
 		//Try to load the texture again, make a new texture
-		var newTex = TryToLoad( filesystem, filename, false );
+		//(a plain picture is asked for afresh: its loader would otherwise hand back this very one, and the change never show)
+		var newTex = TextureLoader.Image.IsAppropriate( filename ) && !TextureLoader.ImageUrl.IsAppropriate( filename ) && !TextureLoader.ImageDataUri.IsAppropriate( filename )
+			? TextureLoader.Image.Load( filesystem, filename, false, fresh: true )
+			: TryToLoad( filesystem, filename, false );
 
 		//FromNative can return this same cached wrapper - nothing to copy.
 		if ( newTex is null || ReferenceEquals( newTex, this ) )

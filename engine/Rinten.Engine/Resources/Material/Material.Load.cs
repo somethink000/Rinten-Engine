@@ -375,6 +375,29 @@ public partial class Material
 
 	private static readonly Dictionary<string, Texture> fileTextures = new();
 
+	//The wrappers of a picture whose file changed, pointed at it as it is now: what they borrowed is destroyed.
+	//Handed back so the materials holding them are made again. One not readable yet stands at nothing until it is.
+	internal static HashSet<Texture> Reborrow( Func<string, bool> changed )
+	{
+		HashSet<Texture> found = null;
+
+		lock ( fileTextures )
+		{
+			foreach ( var texture in fileTextures.Values )
+				if ( changed( texture.core.Name ) ) ( found ??= new HashSet<Texture>() ).Add( texture );
+		}
+
+		if ( found is null ) return null;
+
+		foreach ( var texture in found )
+		{
+			var handle = CoreResources.FileMap( texture.core.Name, srgb: !texture.core.RawPixels, out var width, out var height );
+			texture.core.Borrow( handle, width, height );
+		}
+
+		return found;
+	}
+
 	static void Fill( CoreMaterial core, CoreImportedMaterial.Fields fields )
 	{
 		core.Shader = string.IsNullOrEmpty( fields.Shader )

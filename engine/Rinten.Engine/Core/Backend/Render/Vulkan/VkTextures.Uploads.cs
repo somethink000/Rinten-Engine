@@ -482,6 +482,9 @@ internal static unsafe partial class VkTextures
 			slot.StagingUsed = 0;
 			slot.Open = true;
 
+			//Once for the batch: everything in it is written after the frames already sent.
+			ReadersDone( slot.Commands );
+
 			batch = slot;
 		}
 
@@ -546,6 +549,8 @@ internal static unsafe partial class VkTextures
 
 		vk.BeginCommandBuffer( commands, &begin );
 
+		ReadersDone( commands );
+
 		var copy = new BufferCopy { Size = size, DstOffset = offset };
 
 		vk.CmdCopyBuffer( commands, slot.Staging, destination, 1, &copy );
@@ -596,6 +601,25 @@ internal static unsafe partial class VkTextures
 		}
 
 		return true;
+	}
+
+	//What is written next waits for the shaders of every frame already sent: a frame still drawing from a shared
+	//buffer would otherwise read it half written, and an index read that way can point outside it.
+	private static void ReadersDone( CommandBuffer commands )
+	{
+		var barrier = new MemoryBarrier2
+		{
+			SType = StructureType.MemoryBarrier2,
+			SrcStageMask = PipelineStageFlags2.VertexInputBit | VkDevice.VertexStages |
+				PipelineStageFlags2.FragmentShaderBit | PipelineStageFlags2.ComputeShaderBit |
+				PipelineStageFlags2.DrawIndirectBit | PipelineStageFlags2.CopyBit,
+			SrcAccessMask = AccessFlags2.ShaderStorageWriteBit | AccessFlags2.TransferWriteBit,
+			DstStageMask = PipelineStageFlags2.CopyBit,
+			DstAccessMask = AccessFlags2.TransferReadBit | AccessFlags2.TransferWriteBit,
+		};
+
+		var dependency = new DependencyInfo { SType = StructureType.DependencyInfo, MemoryBarrierCount = 1, PMemoryBarriers = &barrier };
+		VkDevice.dialect.Barrier( commands, &dependency );
 	}
 
 	//A copy into a buffer made visible to every later use - vertex, index, shader, indirect, copy - or validation flags it

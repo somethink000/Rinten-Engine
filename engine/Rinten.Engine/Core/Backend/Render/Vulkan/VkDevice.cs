@@ -788,6 +788,13 @@ internal static unsafe partial class VkDevice
 	//The last submission a fence proved finished (TicketDone); readbacks wait for it
 	internal static ulong CompletedTicket => completedTicket;
 
+	//The ticket after which nothing recorded so far, nor the frame after it, can be reading what is let go of now -
+	//for a range of a shared buffer, which has no grave of its own: see CoreGeometryPool.Pool.Give.
+	internal static ulong TicketPastNow
+	{
+		get { lock ( renderLock ) return StampAfter( 1 ); }
+	}
+
 	//Whether a recording is open, whose ticket is not known until it is submitted.
 	internal static bool RecordingOpen => recordingOpen;
 

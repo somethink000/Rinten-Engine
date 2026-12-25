@@ -26,7 +26,13 @@ cbuffer RatePush
 
 	//The largest change between neighbours a coarse fragment may hide, in the display's own units, nought to one.
 	float g_step;
-	uint3 g_pad;
+	//Three words, so g_back starts at byte 48 where VkFrame.LayRates puts it. Not a uint3: a push block is laid out
+	//std430, where a three-vector takes a four-vector's alignment - that put g_back at 64, its last column past the
+	//end of what was pushed, and Back's divisor changed sign along a line across the screen, past which every square
+	//was read from somewhere else (mostly a clamped edge, smooth) and shaded coarse whatever was drawn there.
+	uint g_pad0;
+	uint g_pad1;
+	uint g_pad2;
 
 	//The world's clip space into the frame before's, the x, y and w columns - see VkFrame.LayRates
 	float4 g_back[3];

@@ -228,6 +228,13 @@ public sealed class SceneRenderCore : IDisposable
 			&& CoreUiWindow.Holding( surface ) is { } shell
 			&& ( shell.WorldPanel is not { IsValid: true, IsVisible: true } holder || ReferenceEquals( holder, surface ) ) )
 		{
+			//The cameras drawing into textures now, while no frame is open: the window draws the world inside its own, where a view
+			//cannot begin another, and render textures stayed as they were made.
+			using ( scene.Push() )
+			{
+				CoreScenePreview.DrawTargets( scene );
+			}
+
 			Underlay( shell, surface, scene, camera );
 			return;
 		}

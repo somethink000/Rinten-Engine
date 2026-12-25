@@ -3126,6 +3126,8 @@ internal sealed partial class CoreSceneDrawer
 		{
 			var queued = translucent[at];
 
+			//Hidden from this camera by its tags, or there for its shadow only - as the solid ones are left out, see Queued.ShadowOnly
+			if ( queued.ShadowOnly ) continue;
 			if ( !CoreSceneRenderer.SphereVisible( planes, queued.Center, Reach( queued ) ) ) continue;
 			Submit( queued );
 		}
@@ -3420,7 +3422,7 @@ internal sealed partial class CoreSceneDrawer
 		if ( gameView )
 		{
 			CoreRenderDevice.ZoneBegin( "game ui" );
-			DrawGameUi( scene );
+			DrawGameUi( scene, camera );
 			CoreRenderDevice.ZoneEnd();
 
 			//What is drawn over the interface: onto the window, finished there.
@@ -4254,7 +4256,7 @@ internal sealed partial class CoreSceneDrawer
 	}
 
 	//The game's screen panels, walked after their own layout and redrawn on top of the world - which is what a HUD is.
-	private void DrawGameUi( Scene scene )
+	private void DrawGameUi( Scene scene, CameraComponent camera )
 	{
 		var (width, height) = size;
 
@@ -4272,6 +4274,10 @@ internal sealed partial class CoreSceneDrawer
 
 			//A sheet in front of a headset is drawn in the eyes - see DrawHeadsetPanels.
 			if ( root is GameRootPanel { InHeadset: true } ) continue;
+
+			//One camera's panel is on no other camera's picture, and a camera leaves out panels by tag as it does everything else
+			if ( screen.TargetCamera.IsValid() && screen.TargetCamera != camera ) continue;
+			if ( screen.Tags.HasAny( camera.RenderExcludeTags ) ) continue;
 
 			screenBatches.AddRange( ScreenPanelBatches( root ) );
 		}

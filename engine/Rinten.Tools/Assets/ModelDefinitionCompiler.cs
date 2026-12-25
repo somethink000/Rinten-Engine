@@ -98,12 +98,39 @@ internal class ModelDefinitionCompiler : ResourceCompiler
 			return false;
 
 		using var reads = ImportReads.Record();
+		var began = DateTime.UtcNow;
 
 		if ( !CompileRead( definition, definitionPath ) )
 			return false;
 
 		ModelInputs.Save( definitionPath, reads );
+		StaleIfWrittenSince( definitionPath, began );
 		return true;
+	}
+
+	//Dates say whether a model is current, and a compiled file is dated when its build ends. An export written over while the
+	//build was reading it would be older than that, so the model made of its old bytes would pass for current from then on.
+	//Dated before the build began, it is built again when the change is heard of.
+	private static void StaleIfWrittenSince( string definitionPath, DateTime began )
+	{
+		//A file's date can be a clock tick behind the time it was written at
+		var before = began - TimeSpan.FromMilliseconds( 20 );
+
+		try
+		{
+			var path = Path.GetFullPath( definitionPath );
+
+			if ( ModelInputs.Paths( path ).Append( path ).All( x => File.GetLastWriteTimeUtc( x ) < before ) ) return;
+
+			var compiled = CompiledPaths.Model( path );
+			if ( !File.Exists( compiled ) ) return;
+
+			File.SetLastWriteTimeUtc( compiled, before );
+		}
+		catch ( Exception e ) when ( e is IOException or UnauthorizedAccessException )
+		{
+			Log.Warning( $"{definitionPath}: could not check whether it changed during its build - {e.Message}" );
+		}
 	}
 
 	private static bool CompileRead( ModelDefinition definition, string definitionPath )

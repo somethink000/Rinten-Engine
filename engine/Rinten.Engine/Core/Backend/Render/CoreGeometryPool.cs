@@ -21,6 +21,10 @@ internal static class CoreGeometryPool
 		//Ranges given back, in order, neighbours merged.
 		private readonly List<(long At, long Count)> holes = new();
 
+		//Ranges given back that a frame on its way may still read, oldest first, each with the ticket that ends it.
+		//Handed out at once they were written over under that frame, and an index of one mesh met the vertices of another.
+		private readonly Queue<(ulong Ticket, long At, long Count)> leaving = new();
+
 		public Pool( int stride, long first, params int[] sideStrides )
 		{
 			Stride = stride;
@@ -49,6 +53,8 @@ internal static class CoreGeometryPool
 		{
 			if ( count <= 0 ) return -1;
 
+			Settle();
+
 			for ( var i = 0; i < holes.Count; i++ )
 			{
 				var (at, room) = holes[i];
@@ -67,10 +73,34 @@ internal static class CoreGeometryPool
 			return start;
 		}
 
+		/// <summary>Gives a range back. It is handed out again only once the frames that may be reading it are done.</summary>
 		public void Give( long at, long count )
 		{
 			if ( at < 0 || count <= 0 ) return;
 
+			//A browser's frame has no tickets to wait for, and its queue keeps writes and reads in order itself.
+			if ( OperatingSystem.IsBrowser() )
+			{
+				Free( at, count );
+				return;
+			}
+
+			Settle();
+			leaving.Enqueue( ( VkDevice.TicketPastNow, at, count ) );
+		}
+
+		//The ranges whose frames are done become holes.
+		private void Settle()
+		{
+			while ( leaving.TryPeek( out var first ) && first.Ticket <= VkDevice.CompletedTicket )
+			{
+				leaving.Dequeue();
+				Free( first.At, first.Count );
+			}
+		}
+
+		private void Free( long at, long count )
+		{
 			var i = 0;
 			while ( i < holes.Count && holes[i].At < at ) i++;
 
@@ -169,6 +199,7 @@ internal static class CoreGeometryPool
 			Array.Clear( sides );
 			Used = 0;
 			holes.Clear();
+			leaving.Clear();
 			Generation++;
 		}
 	}

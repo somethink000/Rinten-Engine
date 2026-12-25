@@ -1490,11 +1490,51 @@ internal static class CoreResources
 			}
 		}
 
+		//A picture goes with every material made of it: their sets name its image, and once the frames in flight are done
+		//its memory is another picture's or nobody's - the wrong picture in the first case, a lost device in the second.
+		HashSet<ulong> pictures = null;
+
 		foreach ( var key in Naming( textures, path ) )
 		{
 			if ( !textures.Remove( key, out var texture ) ) continue;
 
-			Release( texture );
+			if ( texture != 0 ) ( pictures ??= new HashSet<ulong>() ).Add( texture );
+			dropped = true;
+		}
+
+		if ( pictures is not null )
+		{
+			foreach ( var key in new List<string>( materials.Keys ) )
+			{
+				var material = materials[key];
+				if ( !MadeOf( material, pictures ) ) continue;
+
+				//Its name in with the shader's, so the meshes that hold it are dropped below
+				( builtOn ??= new HashSet<string>( System.StringComparer.OrdinalIgnoreCase ) ).Add( key );
+				materials.Remove( key );
+				materialShaders.Remove( key );
+				Release( material );
+			}
+
+			foreach ( var picture in pictures ) Release( picture );
+		}
+
+		//A material drawn live holds the picture by a wrapper instead, which is pointed at the new one
+		if ( Rinten.Material.Reborrow( name => SameFile( name, path ) ) is { } reborrowed )
+		{
+			foreach ( var (material, _) in liveByMaterial )
+			{
+				if ( material?.core is not { } core ) continue;
+
+				foreach ( var texture in core.Textures.Values )
+				{
+					if ( texture is null || !reborrowed.Contains( texture ) ) continue;
+
+					core.Revision++;
+					break;
+				}
+			}
+
 			dropped = true;
 		}
 
@@ -1647,6 +1687,20 @@ internal static class CoreResources
 
 	private static readonly HashSet<string> EmptyBuiltOn = new();
 
+	//Whether a device material was made of one of these pictures
+	private static bool MadeOf( ulong material, HashSet<ulong> pictures )
+	{
+		if ( material == 0 || material == fallback ) return false;
+
+		System.Span<ulong> parts = stackalloc ulong[4];
+		CoreRender.MaterialParts( material, parts );
+
+		foreach ( var part in parts )
+			if ( part != 0 && pictures.Contains( part ) ) return true;
+
+		return false;
+	}
+
 	//A shader file, compiled or not - what a material's numbers are laid out by
 	private static bool IsShaderFile( string resourcePath )
 		=> resourcePath.EndsWith( ".shader", System.StringComparison.OrdinalIgnoreCase ) ||
@@ -1685,14 +1739,16 @@ internal static class CoreResources
 	private static bool SameFile( string key, string stem )
 		=> string.Equals( Stem( key ), stem, System.StringComparison.OrdinalIgnoreCase );
 
-	//The keys of a cache that name one file, gathered before it is edited.
+	//The keys of a cache that name one file, gathered before it is edited. A key may carry more after a '#' - a shader's
+	//features, an entry - whose dots are not an extension's: left on, no variant was ever dropped with its shader.
 	private static List<string> Naming<T>( Dictionary<string, T> held, string stem )
 	{
 		List<string> found = null;
 
 		foreach ( var key in held.Keys )
 		{
-			if ( !SameFile( key, stem ) ) continue;
+			var cut = key.IndexOf( '#' );
+			if ( !SameFile( cut < 0 ? key : key[..cut], stem ) ) continue;
 
 			found ??= new List<string>();
 			found.Add( key );

@@ -30,7 +30,7 @@ struct VisInstance
 	//How many times the instance has been put somewhere else - see CoreSceneTables.MoveCount.
 	uint moveCount;
 
-	//One while this instance is in motion, nought once it has stopped - see CoreSceneTables.Moving.
+	//One while this instance is in motion, two for a while after it stopped, then nought - see CoreSceneTables.Moving.
 	uint moving;
 
 	//What its clusters' error is multiplied by in every view's cut - see ModelRenderer.LodBias. Not read here; the cull reads it.

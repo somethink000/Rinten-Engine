@@ -143,6 +143,10 @@ uint ViewCasters( View view ) { return IsCamera( view ) ? CastersAll : uint( vie
 //Whether an instance is one of what moves: posed, or put somewhere else since the last time it held still.
 bool Moves( Instance instance ) { return ( instance.flags & ( InstancePosed | InstanceNeverStill ) ) != 0 || instance.moving != 0; }
 
+//Whether the still world's maps leave it out: what moves, but for what came to rest a moment ago (two), which is in both
+//until its pages are baked - see CoreSceneTables.Settling
+bool NotStill( Instance instance ) { return ( instance.flags & ( InstancePosed | InstanceNeverStill ) ) != 0 || instance.moving == 1; }
+
 struct ListInfo
 {
 	uint base;

@@ -1730,7 +1730,14 @@ internal static class CoreResources
 	internal static int Generation { get; private set; } = 1;
 
 	//A material in use was refilled from its file, so draws built from it must be rebuilt
-	internal static void MaterialRefilled() => Generation++;
+	internal static void MaterialRefilled()
+	{
+		Generation++;
+		Refills++;
+	}
+
+	//How many of those there were: a cut-out's shadow is its picture's, which may be another now - see CoreSceneTables.Resolve
+	internal static int Refills { get; private set; }
 
 	//Streamed textures got new images and sets; frames recorded before must not be resubmitted
 	internal static void PicturesMoved()

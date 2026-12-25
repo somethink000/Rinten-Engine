@@ -120,6 +120,9 @@ internal sealed class CoreSceneTables
 		/// <summary>And the triangles of its parts that move their own vertices, kept apart from the three above.</summary>
 		public int Moving;
 
+		/// <summary>What its shadow was made of when last resolved - see Resolve.</summary>
+		public int CastAs;
+
 		/// <summary>What Count added to the table sums, so Uncount removes exactly that and the sums can't drift</summary>
 		public int CountedChunks, CountedFinest, CountedOneSided, CountedTwoSided, CountedCutOut, CountedMoving;
 
@@ -204,6 +207,7 @@ internal sealed class CoreSceneTables
 			RunFlags = 0;
 			RunSphere = default;
 			Placer = null;
+			CastAs = 0;
 			Mesh = null;
 			Model = null;
 			Groups = default;
@@ -1606,6 +1610,9 @@ internal sealed class CoreSceneTables
 		var cutOut = 0;
 		var moving = 0;
 
+		//What its shadow is made of - see MoveCount below
+		var cast = new HashCode();
+
 		for ( var i = 0; i < count; i++ )
 		{
 			var part = mesh.Meshes[i];
@@ -1659,6 +1666,20 @@ internal sealed class CoreSceneTables
 
 			if ( !shows ) continue;
 			anyDrawn = true;
+
+			cast.Add( i );
+			cast.Add( drawn.Translucent );
+			cast.Add( drawn.TwoSided );
+			cast.Add( drawn.Shader );
+			cast.Add( drawn.Combo );
+			cast.Add( drawn.Cull.x );
+
+			if ( drawn.Masked )
+			{
+				cast.Add( drawn.Texture );
+				cast.Add( drawn.Cutoff );
+				cast.Add( CoreResources.Refills );
+			}
 
 			//Ask live: the real drawing shader is only known after compiling (see CoreResources.StandsIn)
 			if ( drawn.Translucent || !CoreResources.Shades( drawn.Shader ) )
@@ -1755,8 +1776,18 @@ internal sealed class CoreSceneTables
 		var previous = record.World;
 		if ( previous == default ) previous = world;
 
-		//Resolved again counts as moved for a shadow page baked with it - its shape may differ; see CoreCasters
-		var moves = record.MoveCount + 1;
+		//Resolved again counts as moved for a shadow page baked with it where its shape may differ - see CoreCasters. Not where
+		//it comes out the same: a material read while a scene loads resolves everything, and every shadow was baked again for it
+		cast.Add( mesh );
+		cast.Add( mesh.MeshSlot );
+		cast.Add( world );
+		cast.Add( flags );
+		foreach ( var number in said ) cast.Add( number );
+
+		var casting = cast.ToHashCode();
+		var same = !posedNow && !entry.Loose && record.MoveCount > 0 && entry.CastAs == casting;
+		var moves = same ? record.MoveCount : record.MoveCount + 1;
+		entry.CastAs = casting;
 
 		record = new InstanceRecord
 		{
@@ -1871,7 +1902,7 @@ internal sealed class CoreSceneTables
 
 		//Moving until it has held still a while (ClearMoving): it goes into the maps drawn every frame, never
 		//a page, and the pages it left are baked again - see CoreCasters
-		record.Moving = 1;
+		record.Moving = InMotion;
 
 		if ( entry.Posed ) PosedSphere( slot );
 		dirtyInto.Add( slot );
@@ -1917,6 +1948,13 @@ internal sealed class CoreSceneTables
 	//Seconds still before a mover counts as stopped; per-frame checks misread gaps between its updates
 	private const double Rest = 0.1;
 
+	//Seconds after that it is held in both the still world's maps and the movers': its pages bake when there is room, after
+	//those a moving eye needs, and taken out of the movers' map at once its shadow was gone until they had
+	private const double Settling = 2.0;
+
+	//A record's Moving: nought still, one in motion, two at rest but still drawn with the movers as well
+	internal const uint InMotion = 1, AtRest = 2;
+
 	//Takes the moving mark off whatever has held still long enough. First thing in a gather, before anything sets it again.
 	private void ClearMoving()
 	{
@@ -1930,16 +1968,27 @@ internal sealed class CoreSceneTables
 		cameToRest.Clear();
 
 		foreach ( var (slot, when) in movingSince )
-			if ( now - when >= Rest ) cameToRest.Add( slot );
+			if ( now - when >= Rest && ( slot < 0 || slot >= records.Length || records[slot].Moving != AtRest || now - when >= Rest + Settling ) )
+				cameToRest.Add( slot );
 
 		foreach ( var slot in cameToRest )
 		{
-			movingSince.Remove( slot );
+			if ( slot < 0 || slot >= records.Length || records[slot].Moving == 0 )
+			{
+				movingSince.Remove( slot );
+				continue;
+			}
 
-			if ( slot < 0 || slot >= records.Length ) continue;
-			if ( records[slot].Moving == 0 ) continue;
+			if ( records[slot].Moving == InMotion )
+			{
+				records[slot].Moving = AtRest;
+			}
+			else
+			{
+				movingSince.Remove( slot );
+				records[slot].Moving = 0;
+			}
 
-			records[slot].Moving = 0;
 			dirty.Add( slot );
 		}
 	}

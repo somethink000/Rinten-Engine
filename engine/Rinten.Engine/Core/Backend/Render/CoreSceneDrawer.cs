@@ -102,6 +102,9 @@ internal sealed partial class CoreSceneDrawer
 
 		/// <summary>The thing itself moves (posed or moved), not a shader bending it; picks its shadow maps.</summary>
 		public bool InMotion;
+
+		//At rest but drawn with the movers yet, so in both kinds of map - see CoreSceneTables.Settling
+		public bool Settling;
 		public bool NoShadow;
 		public bool ShadowOnly;
 
@@ -310,6 +313,7 @@ internal sealed partial class CoreSceneDrawer
 				EditableMesh = entry.Object.IsValid() && entry.Object.Flags.IsEditableMesh,
 				Moves = CoreSceneRenderer.MovesVertices( drawn.Shader, drawn.Combo ),
 				InMotion = skinned || morphs is not null || record.Moving != 0,
+				Settling = !skinned && morphs is null && record.Moving == CoreSceneTables.AtRest,
 				Kind = new CoreSceneRenderer.PipelineKind( skinned, drawn.Translucent, drawn.TwoSided )
 				{
 					Morphed = morphs is not null && !mesh.Pulled,
@@ -881,7 +885,7 @@ internal sealed partial class CoreSceneDrawer
 	private bool CastsInto( in Queued queued, int casters, ReadOnlySpan<System.Numerics.Vector4> planes )
 	{
 		if ( queued.NoShadow || queued.Kind.Translucent ) return false;
-		if ( casters == 1 && queued.InMotion ) return false;
+		if ( casters == 1 && queued.InMotion && !queued.Settling ) return false;
 		if ( casters == 2 && !queued.InMotion ) return false;
 
 		return queued.Radius <= 0.0f || CoreSceneRenderer.SphereVisible( planes, queued.Center, Reach( in queued ) );

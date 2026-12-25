@@ -113,9 +113,13 @@ internal sealed class CoreCasters
 
 	internal int TrianglesOf( int slot ) => slot < Count ? triangles[slot] : 0;
 
+	//Past this many at once a consumer is quicker working everything out again than from the list
+	private const int MostTold = 8192;
+
 	//What the tables say changed since the last look, into Changes.
 	internal void Note( CoreSceneTables tables )
 	{
+		var known = ReferenceEquals( seen, tables );
 		seen = tables;
 
 		Changes.Clear();
@@ -151,7 +155,9 @@ internal sealed class CoreCasters
 		//or where a bake came or went, which decides what of the world is still - see Movable
 		var baked = tables.Movable;
 
-		if ( !tables.ChangesSince( ref changesSeen, changed ) | baked != movable )
+		var told = tables.ChangesSince( ref changesSeen, changed );
+
+		if ( !known || baked != movable )
 		{
 			movable = baked;
 			Whole = true;
@@ -161,8 +167,25 @@ internal sealed class CoreCasters
 			return;
 		}
 
-		foreach ( var slot in changed )
-			if ( slot >= 0 && slot < count ) Look( tables, slot );
+		if ( told )
+		{
+			foreach ( var slot in changed )
+				if ( slot >= 0 && slot < count ) Look( tables, slot );
+		}
+		else
+		{
+			//The log was lost - the table outgrew its buffer, or more was written at once than it holds - but every slot is here
+			//as it was last seen, and Look says which differ. Taken for a new world, each time a scene grew while loading
+			//every shadow in it began again from nothing
+			for ( var slot = 0; slot < count; slot++ ) Look( tables, slot );
+
+			if ( Changes.Count > MostTold )
+			{
+				Changes.Clear();
+				Whole = true;
+				return;
+			}
+		}
 
 		//And what was stirred outside the tables since the last look - see Stir. A drawer that fell further
 		//behind than the log keeps looks at everything instead, as it does when it falls out of the tables' log.
@@ -202,6 +225,11 @@ internal sealed class CoreCasters
 			record.Moving != 0 || ( record.Flags & CoreMeshShaders.InstanceNeverStill ) != 0 ||
 			( movable && entry.Renderer is { } renderer && renderer.GameObject is { IsStatic: false } ) );
 
+		//Come to rest a moment ago: among the movers yet, and in the still world already - see CoreSceneTables.Settling
+		var settling = nowMoves && record.Moving == CoreSceneTables.AtRest && !entry.Posed &&
+			!( entry.Loose && ( entry.Skinned || entry.Morphed ) ) && ( record.Flags & CoreMeshShaders.InstanceNeverStill ) == 0 &&
+			!( movable && entry.Renderer is { } settled && settled.GameObject is { IsStatic: false } );
+
 		//All triangles a light's list may hold, including self-moving surfaces the pre-pass skips
 		var nowTriangles = casts ? entry.OneSided + entry.TwoSided + entry.CutOut + entry.Moving : 0;
 
@@ -231,7 +259,7 @@ internal sealed class CoreCasters
 		}
 
 		var nowSphere = casts ? record.Sphere : Nothing;
-		var nowStill = casts && !nowMoves;
+		var nowStill = casts && ( !nowMoves || settling );
 
 		//The still world, where it changed: where it was and where it is now are both to be baked again, by whoever keeps depth of it.
 		var was = still[slot] ? sphere[slot] : Nothing;

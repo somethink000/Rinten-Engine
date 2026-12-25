@@ -462,6 +462,12 @@ internal static unsafe partial class VkDevice
 		}
 	}
 
+	//Whether memory was refused since it was last asked - see CoreScenePreview.LetGoIdle
+	private static int refusals;
+
+	internal static void Refused() => System.Threading.Interlocked.Exchange( ref refusals, 1 );
+	internal static bool TakeRefusal() => System.Threading.Interlocked.Exchange( ref refusals, 0 ) != 0;
+
 	//Called before any image memory is freed; memory that was never counted is passed over.
 	internal static void UncountTarget( DeviceMemory memory )
 	{

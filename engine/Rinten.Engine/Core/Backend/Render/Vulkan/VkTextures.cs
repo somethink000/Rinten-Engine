@@ -192,6 +192,8 @@ internal static unsafe partial class VkTextures
 		DeviceMemory alone;
 		var had = VkDevice.vk.AllocateMemory( VkDevice.device, &allocate, null, &alone ) == Result.Success;
 
+		if ( !had ) VkDevice.Refused();
+
 		memory = alone;
 		return had;
 	}

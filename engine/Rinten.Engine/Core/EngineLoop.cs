@@ -235,6 +235,7 @@ internal static class EngineLoop
 
 		//Before any frame is begun: putting a texture's new levels in place lets the device finish, and may not happen inside a recording.
 		CoreTextureStreaming.Tick();
+		CoreScenePreview.LetGoIdle();
 
 		//Update performance stats (should be called every frame)
 		UpdatePerformance();

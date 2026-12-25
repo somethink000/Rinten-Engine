@@ -535,6 +535,12 @@ internal static unsafe class CoreRenderDevice
 		if ( CoreNative.Available && view != 0 ) CoreRender.ViewDestroy( view );
 	}
 
+	/// <summary>Whether the view has every picture it draws the world through; one the card had no memory for is missing.</summary>
+	public static bool ViewWhole( ulong view ) => !CoreNative.Available || CoreRender.ViewWhole( view );
+
+	/// <summary>Whether the card has refused memory since this was last asked.</summary>
+	public static bool TakeRefusal() => CoreNative.Available && CoreRender.TakeRefusal();
+
 	/// <summary>Remakes its pictures at a new size, or leaves them if that is the size they already are.</summary>
 	public static bool ResizeView( ulong view, int width, int height )
 		=> CoreNative.Available && CoreRender.ViewResize( view, width, height ) != 0;
@@ -1037,6 +1043,12 @@ internal static unsafe class CoreRenderDevice
 	internal static void HoldBarriers( bool hold )
 	{
 		if ( CoreNative.Available ) CoreRender.HoldBarriers( hold );
+	}
+
+	/// <summary>What is dispatched next may write over buffers the draws so far still read - see CoreMeshRender's shared indices.</summary>
+	internal static void WaitForBufferReads()
+	{
+		if ( CoreNative.Available ) CoreRender.WaitForBufferReads();
 	}
 
 	/// <summary>Runs one over a grid of groups, inside a begun frame.</summary>

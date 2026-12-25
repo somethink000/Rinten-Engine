@@ -1010,9 +1010,8 @@ internal static unsafe partial class VkFrame
 						ImageUsageFlags.TransferSrcBit | ImageUsageFlags.TransferDstBit,
 						out var postImage, out var postMemory, out var postView ) )
 					{
-						p.PostImage = postImage;
-						p.PostMemory = postMemory;
-						p.PostView = postView;
+						//Not kept half-made: it read as there from then on, and every frame after was drawn into nothing
+						VkSwapchain.DropImage( postImage, postMemory, postView, deferred: false );
 
 						VkDevice.SetText( "the other picture would not be made" );
 						return 0;
@@ -2148,6 +2147,30 @@ internal static unsafe partial class VkFrame
 			if ( ( copyOwed || dispatchOwed ) && Current.Recording ) Barriers( CurrentFrame, copyOwed, dispatchOwed );
 
 			copyOwed = dispatchOwed = false;
+		}
+	}
+
+	//Holds the dispatches that follow till the vertex work sent before them is done: a buffer one view's cull fills for its
+	//draws is filled again by the next view's, and nothing else keeps that write behind those reads
+	internal static void WaitForBufferReads()
+	{
+		lock ( VkDevice.renderLock )
+		{
+			if ( !Current.Recording ) return;
+
+			var frame = CurrentFrame;
+			CloseOpenPasses( frame );
+
+			//Reads before a write need the order alone, nothing made visible
+			var barrier = new MemoryBarrier2
+			{
+				SType = StructureType.MemoryBarrier2,
+				SrcStageMask = PipelineStageFlags2.VertexInputBit | PipelineStageFlags2.DrawIndirectBit | VkDevice.VertexStages,
+				DstStageMask = PipelineStageFlags2.ComputeShaderBit,
+			};
+
+			var dependency = new DependencyInfo { SType = StructureType.DependencyInfo, MemoryBarrierCount = 1, PMemoryBarriers = &barrier };
+			VkDevice.dialect.Barrier( frame.Commands, &dependency );
 		}
 	}
 

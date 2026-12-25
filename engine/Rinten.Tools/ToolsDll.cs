@@ -313,6 +313,7 @@ internal class ToolsDll : IToolsDll
 		//to the main editor window, which is going to free the mouse cursor from being captured
 		if ( Game.IsPlaying && Input.EscapePressed )
 		{
+			GameMode.ReleaseInput();
 			EditorWindow.Focus();
 			Input.EscapePressed = false;
 		}

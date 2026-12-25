@@ -183,6 +183,20 @@ public class SceneRenderingPanel : EditorPanel, ISceneRenderHost, IPlaySurface, 
 		FocusChanged?.Invoke( false );
 	}
 
+	//A panel escaped out of lets the keyboard go, and here that takes the game's input with it. While the game has it, whether escape
+	//ends that is not the panel's to say: the game gets it first - see CoreInput.Key and ToolsDll.Tick.
+	protected override void OnEscape( PanelEvent e )
+	{
+		if ( GameMode.HasInput && GameMode.IsPlaySurface( this ) )
+		{
+			//Nor its parents': the focus is marked on every one of them, and the first to hear of this would give it up.
+			e.StopPropagation();
+			return;
+		}
+
+		base.OnEscape( e );
+	}
+
 	//Clicking the game view is how the player asks for the mouse.
 	protected override void OnMouseDown( MousePanelEvent e )
 	{

@@ -28,6 +28,18 @@ public static class EditorPreferences
 		set => EditorCookie.Set( "FullScreenOnPlay", value );
 	}
 
+	[Title( "Escape Goes To The Game" )]
+	[Description( "While playing, escape is the game's first: for its pause menu, or to close what is open. The mouse comes back to the editor when the game has no use for it, and always with shift+escape. Off, which is the default, escape always gives the mouse back and never reaches the game." )]
+	public static bool EscapeGoesToGame
+	{
+		get => EditorCookie.Get<bool>( "EscapeGoesToGame", false );
+		set
+		{
+			EditorCookie.Set( "EscapeGoesToGame", value );
+			Rinten.Engine.InputRouter.EscapeGoesToGame = value;
+		}
+	}
+
 	[Description( "Use a much faster way of loading code changes if you only change method bodies. Will currently break stack traces of hotloaded methods." )]
 	public static bool FastHotload
 	{

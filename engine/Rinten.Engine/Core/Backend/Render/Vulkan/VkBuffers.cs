@@ -329,6 +329,7 @@ internal static unsafe class VkBuffers
 				VkDevice.MarkLostIf( allocated );
 				VkDevice.vk.DestroyBuffer( VkDevice.device, buffer, null );
 
+				VkDevice.Refused();
 				VkDevice.SetText( "the buffer's memory would not be had" );
 				return 0;
 			}

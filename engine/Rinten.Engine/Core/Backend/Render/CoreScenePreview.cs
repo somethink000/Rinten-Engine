@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 namespace Rinten;
 
@@ -330,6 +331,7 @@ internal sealed class CoreScenePreview : IDisposable
 		//The cameras drawing into textures or laid over the screen, before the world that shows them.
 		CoreCameraTargets.Draw( scene );
 
+		Touch();
 		drawer.Watched = true;
 		drawnViews++;
 
@@ -436,10 +438,12 @@ internal sealed class CoreScenePreview : IDisposable
 		width = Math.Min( width, Widest );
 		height = Math.Min( height, Widest );
 
-		if ( view != 0 && size == (width, height) ) return true;
+		Touch();
+
+		if ( view != 0 && size == (width, height) && !remake ) return true;
 
 		//Ignore sizes during a drag; stretch the old picture until the size holds for a tenth of a second
-		if ( Hold && view != 0 && !Settled( width, height ) ) return true;
+		if ( Hold && view != 0 && !remake && !Settled( width, height ) ) return true;
 
 		//At most one resize per frame, but a view with no images is never made to wait
 		if ( view != 0 && !TakeRebuild() ) return true;
@@ -447,6 +451,7 @@ internal sealed class CoreScenePreview : IDisposable
 		//Forgotten first: a resize that fails leaves the viewport with no pictures at all,
 		//and remembering the size it used to be would have the next frame draw into them.
 		size = default;
+		remake = false;
 
 		if ( view == 0 )
 		{
@@ -481,8 +486,64 @@ internal sealed class CoreScenePreview : IDisposable
 		return sinceAsked > HoldSeconds;
 	}
 
+	//Views holding shadow maps and buffers of their own. Each holds some six hundred megabytes in a big scene, drawn or not
+	private static readonly List<CoreScenePreview> holding = new();
+
+	//How long a view nobody draws - a hidden tab, the one screenshots are taken with - keeps them, in seconds
+	private const double KeptIdle = 10.0;
+
+	private double drawnAt;
+	private bool holds;
+
+	//Whether the view was left without some of its pictures, and is made again at the size it already has
+	private bool remake;
+
+	/// <summary>Kept whole however long it is not drawn: whoever owns it lets go of it itself</summary>
+	public bool OwnerLetsGo { get; set; }
+
+	private void Touch()
+	{
+		drawnAt = RealTime.NowDouble;
+
+		if ( holds ) return;
+
+		holds = true;
+		holding.Add( this );
+		remake |= view != 0 && !CoreRenderDevice.ViewWhole( view );
+	}
+
+	//Once a loop, before any frame is begun: idle views let go of what they hold. All of them at once where the card
+	//has refused memory, and the views that refusal left without pictures get them made again.
+	internal static void LetGoIdle()
+	{
+		var refused = CoreRenderDevice.TakeRefusal();
+		var now = RealTime.NowDouble;
+
+		for ( var i = holding.Count - 1; i >= 0; i-- )
+		{
+			var one = holding[i];
+			var idle = now - one.drawnAt;
+
+			if ( idle > ( refused ? 0.5 : KeptIdle ) && ( refused || !one.OwnerLetsGo ) )
+			{
+				holding.RemoveAt( i );
+				one.holds = false;
+
+				if ( ReferenceEquals( one, shared ) ) one.Dispose();
+				else one.drawer.Release();
+			}
+			else if ( refused )
+			{
+				one.remake |= one.view != 0 && !CoreRenderDevice.ViewWhole( one.view );
+			}
+		}
+	}
+
 	public void Dispose()
 	{
+		if ( holds ) holding.Remove( this );
+		holds = false;
+
 		drawer.Release();
 
 		CoreRenderDevice.DestroyView( view );

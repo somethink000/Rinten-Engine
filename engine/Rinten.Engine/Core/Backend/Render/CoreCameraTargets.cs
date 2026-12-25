@@ -5,7 +5,18 @@ namespace Rinten;
 //Extra scene cameras: to textures (copied each frame) or overlaid on screen; each has its own view
 internal static class CoreCameraTargets
 {
-	private static readonly Dictionary<CameraComponent, CoreScenePreview> views = new();
+	private static readonly Dictionary<CameraComponent, View> views = new();
+
+	private sealed class View
+	{
+		public CoreScenePreview Preview;
+		public double Drawn;
+	}
+
+	//How long a camera switched off keeps its view, in seconds. A sight, a mirror, a security screen goes off and on: made again
+	//each time, with its pictures and shadow pages, the frame it came back on stood for a second and more
+	private const double KeptOff = 60.0;
+
 	private static readonly List<CameraComponent> gone = new();
 	private static readonly List<CameraComponent> onScreen = new();
 
@@ -87,13 +98,14 @@ internal static class CoreCameraTargets
 
 	private static CoreScenePreview Preview( CameraComponent camera )
 	{
-		if ( !views.TryGetValue( camera, out var preview ) )
+		if ( !views.TryGetValue( camera, out var view ) )
 		{
-			preview = new CoreScenePreview { GameView = true };
-			views[camera] = preview;
+			view = new View { Preview = new CoreScenePreview { GameView = true, OwnerLetsGo = true } };
+			views[camera] = view;
 		}
 
-		return preview;
+		view.Drawn = RealTime.NowDouble;
+		return view.Preview;
 	}
 
 	//Lets go of the views of cameras that are gone, switched off, or now the screen's own.
@@ -101,14 +113,15 @@ internal static class CoreCameraTargets
 	{
 		gone.Clear();
 
-		foreach ( var (camera, _) in views )
+		foreach ( var (camera, view) in views )
 		{
-			if ( !camera.IsValid() || !camera.Active || camera == camera.Scene?.Camera ) gone.Add( camera );
+			if ( !camera.IsValid() || camera == camera.Scene?.Camera ||
+				( !camera.Active && RealTime.NowDouble - view.Drawn > KeptOff ) ) gone.Add( camera );
 		}
 
 		foreach ( var camera in gone )
 		{
-			if ( views.Remove( camera, out var preview ) ) preview.Dispose();
+			if ( views.Remove( camera, out var view ) ) view.Preview.Dispose();
 		}
 
 		ForgetAsked( EngineLoop.LoopFrames );
@@ -167,7 +180,7 @@ internal static class CoreCameraTargets
 	//Every view, on device teardown.
 	internal static void Release()
 	{
-		foreach ( var preview in views.Values ) preview.Dispose();
+		foreach ( var view in views.Values ) view.Preview.Dispose();
 		foreach ( var (preview, _) in asked.Values ) preview.Dispose();
 
 		asked.Clear();

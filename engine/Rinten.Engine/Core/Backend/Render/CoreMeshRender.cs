@@ -63,7 +63,7 @@ internal sealed class CoreMeshRender
 	private const int HeaderWords = 40;
 
 	//Max triangles for the camera's lists, same again for movers; overflow leaves holes, logged in Begin
-	private const long MostListTriangles = 1L << 23;
+	private const long MostListTriangles = 1L << 24;
 	private const int ParamsWords = LodGroupsAt + Rinten.Rendering.LodGroups.Words;
 
 	//Where the level-of-detail groups' baked curves begin, after the lists - see Rendering.LodGroups and
@@ -176,8 +176,14 @@ internal sealed class CoreMeshRender
 
 	//The corners the clusters are drawn by, written by the cull: each of the camera's three kinds of list
 	//has a run of it, and the bins a run each behind them. See Append in shaders/engine/mesh_cull.slang.
-	private ulong indexBuffer;
-	private long indexWords;
+	//One for every view: each fills it anew as it is drawn and is done with it before the next begins, and it is by far
+	//the most a view holds - a buffer each, a camera drawing into a texture cost hundreds of megabytes more.
+	private static ulong indexBuffer;
+	private static long indexWords;
+
+	//The views holding it: the last to let go gives it back.
+	private static int indexUsers;
+	private bool usesIndices;
 	private long saidIndexWanted;
 
 	//Where the debug words are in the visible buffer, under RINTEN_MESH_DEBUG.
@@ -307,11 +313,25 @@ internal sealed class CoreMeshRender
 
 	internal void Release()
 	{
-		foreach ( var one in new[] { paramsBuffer, workBuffer, visibleBuffer, indexBuffer } )
+		foreach ( var one in new[] { paramsBuffer, workBuffer, visibleBuffer } )
 			if ( one != 0 ) CoreRenderDevice.DestroyBuffer( one );
 
-		paramsBuffer = workBuffer = visibleBuffer = indexBuffer = 0;
-		workCapacity = visibleWords = indexWords = 0;
+		paramsBuffer = workBuffer = visibleBuffer = 0;
+		workCapacity = visibleWords = 0;
+
+		if ( usesIndices )
+		{
+			usesIndices = false;
+
+			if ( --indexUsers == 0 )
+			{
+				if ( indexBuffer != 0 ) CoreRenderDevice.DestroyBuffer( indexBuffer );
+				oversized.Remove( indexBuffer );
+				indexBuffer = 0;
+				indexWords = 0;
+			}
+		}
+
 		Ready = false;
 	}
 
@@ -497,6 +517,7 @@ internal sealed class CoreMeshRender
 		var workWords = WorkHeaderWords + ( ( work + singles + cellWords ) * 4 );
 		if ( !Reach( ref workBuffer, ref workCapacity, workWords, 4 ) ) return false;
 		if ( !Reach( ref visibleBuffer, ref visibleWords, at, 4 ) ) return false;
+		if ( !usesIndices ) { usesIndices = true; indexUsers++; }
 		if ( !Reach( ref indexBuffer, ref indexWords, indexWanted, 4 ) ) return false;
 
 		if ( debug && indexWanted != saidIndexWanted )
@@ -944,6 +965,9 @@ internal sealed class CoreMeshRender
 		if ( !Ready || CoreClusters.Clusters.Buffer == 0 || CoreClusters.Meshes.Buffer == 0 ) { Ready = false; return; }
 
 		var ok = true;
+
+		//The view drawn before this one may still be reading the indices they share
+		CoreRenderDevice.WaitForBufferReads();
 
 		//The cells first, then the instances of the ones some view sees - see CoreInstanceCells. With none, every instance of the table.
 		if ( cellCount > 0 )

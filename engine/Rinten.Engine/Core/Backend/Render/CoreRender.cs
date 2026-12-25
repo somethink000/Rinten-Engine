@@ -326,6 +326,10 @@ internal static unsafe class CoreRender
 		else VkSwapchain.ViewDestroy( view );
 	}
 
+	internal static bool ViewWhole( ulong view ) => web || VkSwapchain.ViewWhole( view );
+
+	internal static bool TakeRefusal() => !web && VkDevice.TakeRefusal();
+
 	internal static int ViewResize( ulong view, int width, int height )
 		=> web ? BrowserSwapchain.ViewResize( view, width, height ) : VkSwapchain.ViewResize( view, width, height );
 
@@ -582,6 +586,11 @@ internal static unsafe class CoreRender
 		ulong texture, byte* pushData, int pushSize, int groupsX, int groupsY, int groupsZ )
 		=> Portable ? 0 : VkFrame.ComputeDispatch( pipeline, buffers, bufferCount, texture,
 			pushData, pushSize, groupsX, groupsY, groupsZ );
+
+	internal static void WaitForBufferReads()
+	{
+		if ( !Portable ) VkFrame.WaitForBufferReads();
+	}
 
 	internal static void HoldBarriers( bool hold )
 	{

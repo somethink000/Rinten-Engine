@@ -857,6 +857,7 @@ internal static unsafe partial class VkSwapchain
 		if ( allocate.MemoryTypeIndex == uint.MaxValue ||
 			vk.AllocateMemory( device, &allocate, null, &memory ) != Result.Success )
 		{
+			VkDevice.Refused();
 			return false;
 		}
 

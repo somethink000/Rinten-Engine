@@ -358,6 +358,14 @@ internal static unsafe partial class VkSwapchain
 		}
 	}
 
+	//Whether nothing of what the world is drawn through was refused when the view was made
+	private static bool Whole( View view ) => view.Pics.SceneTop.Handle != 0 && view.Pics.NormalView.Handle != 0;
+
+	internal static bool ViewWhole( ulong handle )
+	{
+		lock ( VkDevice.renderLock ) return FindView( handle ) is not { } view || view.Pics.Extent.Width == 0 || Whole( view );
+	}
+
 	internal static int ViewResize( ulong handle, int width, int height )
 	{
 		lock ( VkDevice.renderLock )
@@ -375,7 +383,7 @@ internal static unsafe partial class VkSwapchain
 				return 0;
 			}
 
-			if ( view.Pics.Extent.Width == extent.Width && view.Pics.Extent.Height == extent.Height ) return 1;
+			if ( view.Pics.Extent.Width == extent.Width && view.Pics.Extent.Height == extent.Height && Whole( view ) ) return 1;
 
 			//Settle any frame still in flight before its pictures go away under it.
 			CatchUpView( view, all: true );

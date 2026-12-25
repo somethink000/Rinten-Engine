@@ -196,6 +196,10 @@ public partial class Scene : GameObject
 		SceneWorld?.Delete();
 		SceneWorld = default;
 
+		//What the card and the renderer keep for this scene
+		CoreCameraTargets.Forget();
+		CoreSceneTables.Forget( this );
+
 		gizmoInstance?.Dispose();
 		gizmoInstance = default;
 

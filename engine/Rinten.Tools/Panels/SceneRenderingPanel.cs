@@ -72,6 +72,11 @@ public class SceneRenderingPanel : EditorPanel, ISceneRenderHost, IPlaySurface, 
 
 		GizmoInstance?.Dispose();
 		GizmoInstance = default;
+
+		//A deleted panel may be held a while yet, by whatever last asked it something; the scene it drew is not to be
+		Scene = null;
+		Camera = null;
+		OnPreFrame = null;
 	}
 
 	/// <summary>Create a hidden scene editor camera, post processing will be copied from a main camera in the scene.</summary>

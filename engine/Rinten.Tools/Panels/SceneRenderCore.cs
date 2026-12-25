@@ -35,8 +35,11 @@ public sealed class SceneRenderCore : IDisposable
 	/// <summary>Notches of wheel the game has not been told about yet.</summary>
 	public void AddWheel( float notches ) => wheel += new Vector2( 0, notches );
 
+	private bool disposed;
+
 	public void Dispose()
 	{
+		disposed = true;
 		All.Remove( this );
 
 		//The console asks the surface itself what it looked like, so a surface that is going away stops being the one it asks.
@@ -76,7 +79,8 @@ public sealed class SceneRenderCore : IDisposable
 
 		foreach ( var core in drawing )
 		{
-			if ( !core.host.IsSurfaceVisible ) continue;
+			//One drawn before it this frame may have closed it - a session that ended; sampled now it became the last surface for good
+			if ( core.disposed || !core.host.IsSurfaceVisible ) continue;
 
 			rendered++;
 			core.Render();

@@ -29,6 +29,20 @@ public class SceneObjectLifetimeTest
 	}
 
 	[TestMethod]
+	public void DeletedWorldLeavesTheListOfWorlds()
+	{
+		var world = new SceneWorld();
+
+		Assert.IsTrue( world.IsValid() );
+		Assert.IsTrue( SceneWorld.All.Contains( world ) );
+
+		world.Delete();
+
+		Assert.IsFalse( world.IsValid(), "A deleted world is not valid." );
+		Assert.IsFalse( SceneWorld.All.Contains( world ), "A deleted world is not kept by the list." );
+	}
+
+	[TestMethod]
 	public void DeletingTwiceIsDeletingOnce()
 	{
 		var world = new SceneWorld();

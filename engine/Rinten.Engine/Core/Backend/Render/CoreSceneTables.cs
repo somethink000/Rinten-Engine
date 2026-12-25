@@ -2395,6 +2395,36 @@ internal sealed class CoreSceneTables
 		materialBufferWords = 0;
 		Invalidate();
 	}
+
+	//A scene that is destroyed: its buffers, its posed ranges and its hold on the shared materials go now. A table has no
+	//finalizer, so left to the collector they stayed on the card
+	internal static void Forget( Scene scene )
+	{
+		if ( !tables.TryGetValue( scene, out var held ) ) return;
+
+		tables.Remove( scene );
+
+		for ( var slot = 0; slot < held.used; slot++ ) held.Give( slot, toFree: false );
+
+		//A drawer may hold this table until its next frame; it must not hold the scene through it
+		held.used = 0;
+		held.byRenderer.Clear();
+		held.byObject.Clear();
+		held.foundRenderers.Clear();
+		held.goneRenderers.Clear();
+		held.seenObjects.Clear();
+		held.goneObjects.Clear();
+		held.changedObjects.Clear();
+		held.objectSlots.Clear();
+		held.runs.Clear();
+		held.unplaced.Clear();
+		held.posedSlots.Clear();
+		held.morphable.Clear();
+		held.free.Clear();
+		held.dirty.Clear();
+		held.membershipWorld = null;
+		held.Release();
+	}
 }
 
 //Every material anything in any scene is drawn with, by number: what the card needs of it - its flags, the

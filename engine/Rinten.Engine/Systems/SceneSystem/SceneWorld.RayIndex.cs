@@ -33,6 +33,21 @@ public sealed partial class SceneWorld
 		Volatile.Write( ref rayAnyDirty, true );
 	}
 
+	//Lets go of every object in the index - see Delete
+	private void RayForget()
+	{
+		lock ( rayLock )
+		{
+			rayObjects = [];
+			rayLoose = [];
+			rayBoxes = [];
+			rayDirty = [];
+			rayAlways = [];
+			rayAnyDirty = false;
+			rayBuiltAt = -1;
+		}
+	}
+
 	//Adds what the segment may meet: every object of each chunk it crosses, and all the loose ones
 	internal void RayCandidates( Vector3 start, Vector3 delta, List<SceneObject> into )
 	{

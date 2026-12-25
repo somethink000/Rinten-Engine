@@ -134,7 +134,9 @@ public sealed partial class SceneWorld : IHandle
 
 	//Alive means "not deleted", not "has a pointer". A world has no native half any more, and everything
 	//that asks - every scene object's constructor, for one - is asking whether it is still a world.
-	bool IHandle.HandleValid() => All.Contains( this );
+	bool IHandle.HandleValid() => alive;
+
+	private bool alive;
 	#endregion
 
 	//If a world is transient, it means it was created by game code, and should be deleted at the end of the game session. If
@@ -149,8 +151,9 @@ public sealed partial class SceneWorld : IHandle
 	public SceneWorld()
 	{
 		IsTransient = true;
+		alive = true;
 
-		All.Add( this );
+		lock ( All ) All.Add( this );
 	}
 
 	/// <summary>Delete this scene world. You shouldn't access it anymore.</summary>
@@ -166,7 +169,19 @@ public sealed partial class SceneWorld : IHandle
 			InternalSceneObjects.Clear();
 			Touch();
 			TouchMembership();
+
+			//The lists kept for readers name the objects that were here, and through them the scene they stood in
+			membershipLog.Clear();
+			loggedFrom = Membership;
+			objectsNow = null;
+			objectsAt = -1;
 		}
+
+		RayForget();
+
+		//Off the list of worlds: left on it, a deleted world was kept for good, with its scene, every component and runtime mesh
+		alive = false;
+		lock ( All ) All.Remove( this );
 	}
 
 	internal void OnNativeDestroy()

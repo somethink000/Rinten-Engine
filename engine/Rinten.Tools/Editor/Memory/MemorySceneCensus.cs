@@ -32,7 +32,10 @@ internal sealed class MemorySceneCensus
 
 		//Worlds have no names and a set has no order, so they are numbered by identity - the same world keeps
 		//the same number for as long as it lives, which is what makes the deltas beside them mean anything.
-		var worlds = SceneWorld.All.ToArray()
+		SceneWorld[] all;
+		lock ( SceneWorld.All ) all = SceneWorld.All.ToArray();
+
+		var worlds = all
 			.Where( x => x is not null )
 			.OrderBy( RuntimeHelpers.GetHashCode )
 			.ToArray();

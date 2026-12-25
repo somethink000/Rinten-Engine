@@ -313,7 +313,7 @@ bool Takes( View view, Instance instance, uint index )
 	if ( ( instance.flags & InstanceNoShadow ) != 0 ) return false;
 
 	uint casters = ViewCasters( view );
-	if ( casters == CastersStill && Moves( instance ) ) return false;
+	if ( casters == CastersStill && NotStill( instance ) ) return false;
 	if ( casters == CastersMoving && !Moves( instance ) ) return false;
 
 	return true;

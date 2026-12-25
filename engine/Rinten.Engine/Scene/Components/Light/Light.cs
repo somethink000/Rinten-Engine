@@ -50,9 +50,13 @@ public abstract partial class Light : Component, IColorProvider, ExecuteInEditor
 	[Property, Category( "Fog Settings" )]
 	public FogInfluence FogMode { get; set; } = FogInfluence.Enabled;
 
-	/// <summary>How much of it lights the volumetric fog - see <see cref="FogMode"/>.</summary>
-	[Property, Range( 0, 1 ), Category( "Fog Settings" )]
+	/// <summary>How much of it lights the volumetric fog, one as it lights a surface; past one its shaft stands out of air
+	/// that everything else leaves clear. Up to forty - see <see cref="FogMode"/>.</summary>
+	[Property, Range( 0, 40 ), Category( "Fog Settings" )]
 	public float FogStrength { get; set; } = 1.0f;
+
+	//What the frame carries of the two above
+	internal float InFog => FogMode == FogInfluence.Disabled ? 0.0f : Math.Clamp( FogStrength, 0.0f, 40.0f );
 
 	/// <summary>Should this light cast shadows?</summary>
 	[Property, Category( "Shadows" ), Order( -10 )]

@@ -337,7 +337,7 @@ internal static unsafe partial class VkSwapchain
 		/// <summary>How big the picture being filled is - the area the pass that opened it drew, and so the viewport every draw in it gets. See VkFrame.SetViewport.</summary>
 		public Extent2D TargetExtent;
 
-		/// <summary>The far end of the depth range the draws that follow are squeezed into - one is the whole of it. A layer drawn over the world with depth of its own is drawn under a tiny one: nearer than everything the world wrote, and still in order among its own parts. See VkFrame.SetDepthCeiling.</summary>
+		/// <summary>How much of the depth range, at its near end (one, the depth being reversed), the draws that follow are squeezed into - one is the whole of it. A layer drawn over the world with depth of its own is drawn under a tiny one: nearer than everything the world wrote, and still in order among its own parts. See VkFrame.SetDepthCeiling.</summary>
 		public float DepthCeiling = 1.0f;
 
 		/// <summary>Which picture and level a picture pass is filling - see VkFrame.PictureBegin.</summary>

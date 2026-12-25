@@ -127,8 +127,8 @@ internal sealed partial class CoreSceneDrawer
 	private readonly List<Queued> overlayLayer = new();
 	private readonly List<Queued> afterUiLayer = new();
 
-	//Overlay layers squeeze into depth nought to this, the world nought to one (SetDepthCeiling): in front of
-	//the world, with room for a model's parts to sort
+	//Overlay layers squeeze into this much of the depth range at its near end (one, the depth being reversed), the
+	//world into all of it (SetDepthCeiling): in front of the world, with room for a model's parts to sort
 	private const float LayerDepth = 0.001f;
 
 	//The frame's push blocks, one after another - see Queued.PushAt.

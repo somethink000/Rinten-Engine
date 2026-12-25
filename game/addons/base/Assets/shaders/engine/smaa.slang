@@ -147,8 +147,8 @@ float4 BlendPs( V2F i ) : SV_Target
 
 //SMAA T2x's resolve: this frame's blended picture and last frame's, drawn a half pixel apart, averaged - two samples a
 //pixel. Last frame's is found through the camera, or where a body moved by itself through its written motion (fourth,
-//w of g_resolve set when there is any) and only there held inside this frame's neighbourhood: on detail finer than a
-//pixel the two half pixels differ by more than any 3x3 holds, so clamping a still pixel flickers.
+//w of g_resolve set when there is any), and held inside this frame's neighbourhood where the picture moves: on detail
+//finer than a pixel the two half pixels differ by more than any 3x3 holds, so clamping a still pixel flickers.
 //Colour: this frame, normal: last frame, third: depth
 [shader("fragment")]
 float4 ResolvePs( V2F i ) : SV_Target
@@ -174,7 +174,12 @@ float4 ResolvePs( V2F i ) : SV_Target
 
 	float3 last = Read( g_normal, then ).rgb;
 
-	if ( moving )
+	//Last frame is held to what this frame shows around the pixel, still or moving: reprojection alone let a whole old
+	//picture through at half strength wherever last frame was not where the camera says it was - a hard ghost on a
+	//turning view, worst at a low frame rate. The 3x3 range still holds both sides of an edge, so the T2x smoothing stays.
+	//But not where the picture stands: what a half pixel shows or hides (a chink in a fence) is outside the range, above
+	//all once blurred, where the 3x3 is all one colour, and held to it the two frames are never averaged and flicker. Under
+	//a pixel of movement there is no ghost to see; the hold comes on between one pixel and three
 	{
 		int2 most = int2( g_metrics.zw ) - 1;
 		float3 low = now;
@@ -192,7 +197,8 @@ float4 ResolvePs( V2F i ) : SV_Target
 			}
 		}
 
-		last = clamp( last, low, high );
+		float went = length( ( then - uv ) * g_metrics.zw );
+		last = lerp( last, clamp( last, low, high ), moving ? 1.0 : saturate( ( went - 1.0 ) * 0.5 ) );
 	}
 
 	return float4( lerp( now, last, weight ), 1.0 );
